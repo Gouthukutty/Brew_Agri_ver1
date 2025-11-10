@@ -1,0 +1,211 @@
+"use client"
+
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Leaf, Microscope } from "lucide-react";
+import { toast } from "sonner";
+
+type Disease = {
+  name: string;
+  severity: "low" | "medium" | "high";
+  description: string;
+  treatment: string;
+};
+
+type AnalysisResult = {
+  plantType: string;
+  healthStatus: "healthy" | "warning" | "critical";
+  healthPercentage: number;
+  diseases: Disease[];
+  nutrients: Record<string, string>;
+  overallRecommendations: string[];
+};
+
+const AgroScoutIndex = () => {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [plantType, setPlantType] = useState<"coffee" | "arcanut" | "pepper">("coffee");
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    setSelectedFile(f);
+    setAnalysisResult(null);
+    if (f) {
+      const url = URL.createObjectURL(f);
+      setPreviewUrl(url);
+      try {
+        toast.success("Image uploaded");
+      } catch {}
+    } else {
+      setPreviewUrl(null);
+    }
+  };
+
+  const handleClear = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setAnalysisResult(null);
+  };
+
+  const handleAnalyze = async () => {
+    if (!selectedFile) {
+      try {
+        toast.error("Please select an image first");
+      } catch {}
+      return;
+    }
+
+    setIsAnalyzing(true);
+    setAnalysisResult(null);
+
+    try {
+      const fd = new FormData();
+      fd.append("image", selectedFile);
+      fd.append("plantType", plantType);
+
+      const res = await fetch("/api/mediscan/analyze", { method: "POST", body: fd });
+      const data = await res.json();
+
+      if (!res.ok) {
+        const msg = data?.error || "Analysis failed";
+        try {
+          toast.error(msg);
+        } catch {}
+        return;
+      }
+
+      setAnalysisResult(data as AnalysisResult);
+      try {
+        toast.success("Analysis complete");
+      } catch {}
+    } catch (err) {
+      try {
+        toast.error("Analysis failed. Check console for details.");
+      } catch {}
+      console.error(err);
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      <section className="relative bg-gradient-hero text-primary-foreground">
+        <div className="relative container mx-auto px-4 py-24">
+          <div className="max-w-4xl mx-auto text-center">
+            <div className="flex justify-center mb-6">
+              <div className="p-4 rounded-full bg-primary-foreground/10">
+                <Leaf className="h-12 w-12" />
+              </div>
+            </div>
+            <h1 className="text-4xl md:text-6xl font-bold mb-6">AI Plant Health Detector</h1>
+            <p className="text-xl md:text-2xl mb-8 opacity-90">Upload a photo of Coffee, Arcanut, or Pepper to analyze plant health with AI.</p>
+          </div>
+        </div>
+      </section>
+
+      <section className="container mx-auto px-4 py-16">
+        <div className="max-w-6xl mx-auto">
+          <div className="text-center mb-12">
+            <h2 className="text-3xl font-bold mb-4">Upload Your Plant Image</h2>
+            <p className="text-lg text-muted-foreground">Get AI-powered plant health analysis</p>
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-8">
+            <Card className="shadow-botanical">
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <Leaf className="h-5 w-5 text-primary mr-2" />
+                  Image Upload
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-semibold text-neutral-900 mb-3">Select Plant Type</label>
+                    <div className="grid grid-cols-3 gap-3 mb-4">
+                      {(["coffee", "arcanut", "pepper"] as const).map((p) => (
+                        <button
+                          key={p}
+                          onClick={() => setPlantType(p)}
+                          className={`p-3 rounded-lg border ${plantType === p ? "border-[#2F6D3A] bg-[#2F6D3A]/10" : "border-neutral-200"}`}
+                        >
+                          {p}
+                        </button>
+                      ))}
+                    </div>
+                    <input type="file" accept="image/*" onChange={handleFileChange} />
+                  </div>
+
+                  {previewUrl && (
+                    <div>
+                      <div className="relative h-64 w-full rounded-lg overflow-hidden bg-neutral-100 mb-3">
+                        <img src={previewUrl} alt="preview" className="object-cover h-full w-full" />
+                      </div>
+                      <div className="flex gap-3">
+                        <Button onClick={handleAnalyze} disabled={isAnalyzing} className="flex-1 bg-[#2F6D3A] h-11 rounded-lg">{isAnalyzing ? "Analyzing..." : `Analyze ${plantType}`}</Button>
+                        <Button onClick={handleClear} variant="outline" className="flex-1 h-11 rounded-lg bg-transparent">Clear</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <div>
+              {analysisResult ? (
+                <Card className="rounded-2xl border-[#A67B5B]/30 bg-white">
+                  <CardContent className="p-6">
+                    <h3 className="font-semibold text-lg mb-3">Analysis Results</h3>
+                    <p><strong>Plant:</strong> {analysisResult.plantType}</p>
+                    <p><strong>Health:</strong> {analysisResult.healthStatus} ({analysisResult.healthPercentage}%)</p>
+                    <div className="mt-4">
+                      <h4 className="font-medium mb-2">Detected Issues</h4>
+                      {analysisResult.diseases.length === 0 ? <p>No issues detected.</p> : (
+                        <ul className="space-y-3">
+                          {analysisResult.diseases.map((d, i) => (
+                            <li key={i} className="p-3 border rounded">
+                              <div className="font-semibold">{d.name} — <span className="text-sm">{d.severity}</span></div>
+                              <div className="text-sm mt-1">{d.description}</div>
+                              <div className="mt-2 text-sm"><strong>Treatment:</strong> {d.treatment}</div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div className="mt-4">
+                      <h4 className="font-medium mb-2">Recommendations</h4>
+                      <ul className="list-disc pl-5">
+                        {analysisResult.overallRecommendations.map((r, idx) => <li key={idx}>{r}</li>)}
+                      </ul>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card className="bg-gradient-card shadow-botanical">
+                  <CardContent className="p-8 text-center">
+                    <Microscope className="h-16 w-16 text-muted-foreground mx-auto mb-4 opacity-50" />
+                    <h3 className="text-lg font-semibold mb-2">Ready for Analysis</h3>
+                    <p className="text-muted-foreground">Upload a plant image to get started with AI health detection</p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+};
+
+export default AgroScoutIndex;
