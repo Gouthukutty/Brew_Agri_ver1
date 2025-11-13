@@ -38,7 +38,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Return the mock response instead of actual analysis
+    // Try forwarding the image to a local ML inference server (Flask) if available.
+    try {
+      const form = new FormData();
+      form.append('image', image as any);
+
+      const mlResp = await fetch('http://localhost:5000/predict', {
+        method: 'POST',
+        body: form,
+      });
+
+      if (mlResp.ok) {
+        const json = await mlResp.json();
+        return NextResponse.json(json);
+      }
+    } catch (e) {
+      // local ML server not available, fall back to mock response
+      console.warn('Local ML server not reachable, using mock response', e);
+    }
+
+    // Fallback: return the mock response
     return NextResponse.json(mockAnalysisResponse);
 
   } catch (error: any) {

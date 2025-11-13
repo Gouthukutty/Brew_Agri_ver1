@@ -2,11 +2,11 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PageShell } from "@/components/page-shell"
-import { Upload, AlertCircle, CheckCircle2, Loader2, Download } from "lucide-react"
+import { Upload, AlertCircle, CheckCircle2, Loader2, Download, Clock, RefreshCw } from "lucide-react"
 import Link from "next/link"
 
 interface ExtractedRate {
@@ -33,6 +33,38 @@ export default function AdminPage() {
   }>({ type: null, message: "" })
   const [extractedRates, setExtractedRates] = useState<ExtractedRate[]>([])
   const [isProcessing, setIsProcessing] = useState(false)
+  const [lastUpdateTime, setLastUpdateTime] = useState<string | null>(null)
+  const [currentRates, setCurrentRates] = useState<ExtractedRate[]>([])
+
+  // Load current rates and last update time on mount
+  useEffect(() => {
+    loadCurrentRates()
+  }, [])
+
+  const loadCurrentRates = () => {
+    try {
+      const ratesCookie = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith("coffeeRates="))
+        ?.split("=")[1]
+
+      const timeCookie = document.cookie
+        .split("; ")
+        .find((row) => row.startsWith("coffeeRatesUpdated="))
+        ?.split("=")[1]
+
+      if (ratesCookie) {
+        const rates = JSON.parse(decodeURIComponent(ratesCookie))
+        setCurrentRates(rates)
+      }
+
+      if (timeCookie) {
+        setLastUpdateTime(decodeURIComponent(timeCookie))
+      }
+    } catch (error) {
+      console.error("Error loading current rates:", error)
+    }
+  }
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -109,9 +141,13 @@ export default function AdminPage() {
       if (data.success) {
         setUploadStatus({
           type: "success",
-          message: "Rates saved successfully!",
+          message: "✅ Today's rates saved successfully! They will appear on the Daily Rates page.",
         })
         setExtractedRates([])
+        // Reload current rates to show the update
+        setTimeout(() => {
+          loadCurrentRates()
+        }, 500)
       } else {
         setUploadStatus({
           type: "error",
@@ -129,13 +165,42 @@ export default function AdminPage() {
     }
   }
 
+  const formatUpdateTime = (isoString: string) => {
+    const date = new Date(isoString)
+    const now = new Date()
+    const diffMs = now.getTime() - date.getTime()
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+    const diffDays = Math.floor(diffHours / 24)
+
+    if (diffDays > 0) {
+      return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`
+    } else if (diffHours > 0) {
+      return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`
+    } else {
+      return 'Just now'
+    }
+  }
+
   return (
     <PageShell>
       <div className="container mx-auto px-4 py-8">
         {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-neutral-900">Admin Dashboard</h1>
-          <p className="text-neutral-600 mt-2">Manage coffee rates and upload PDF data</p>
+          <p className="text-neutral-600 mt-2">Upload daily coffee rate PDFs</p>
+          
+          {/* Last Update Info */}
+          {lastUpdateTime && (
+            <div className="mt-4 flex items-center gap-2 text-sm">
+              <Clock className="h-4 w-4 text-[#2F6D3A]" />
+              <span className="text-neutral-600">
+                Last updated: <strong>{formatUpdateTime(lastUpdateTime)}</strong>
+              </span>
+              <span className="text-neutral-400">
+                ({new Date(lastUpdateTime).toLocaleDateString()} at {new Date(lastUpdateTime).toLocaleTimeString()})
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
@@ -144,12 +209,12 @@ export default function AdminPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Upload className="h-5 w-5" />
-                Upload Rate PDF
+                Upload Today's Rate PDF
               </CardTitle>
-              <CardDescription>Upload a PDF file containing coffee rate information</CardDescription>
+              <CardDescription>Upload the latest PDF containing coffee rate information</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="border-2 border-dashed border-neutral-300 rounded-lg p-8 text-center">
+              <div className="border-2 border-dashed border-neutral-300 rounded-lg p-8 text-center hover:border-[#2F6D3A] transition-colors">
                 <input
                   type="file"
                   accept=".pdf"
@@ -160,9 +225,13 @@ export default function AdminPage() {
                 />
                 <label htmlFor="pdf-upload" className="cursor-pointer block">
                   <div className="flex flex-col items-center gap-2">
-                    <Upload className="h-8 w-8 text-neutral-400" />
+                    {isUploading ? (
+                      <Loader2 className="h-8 w-8 text-[#2F6D3A] animate-spin" />
+                    ) : (
+                      <Upload className="h-8 w-8 text-neutral-400" />
+                    )}
                     <span className="text-sm font-medium text-neutral-600">
-                      {isUploading ? "Uploading..." : "Click to upload or drag and drop"}
+                      {isUploading ? "Processing PDF..." : "Click to upload or drag and drop"}
                     </span>
                     <span className="text-xs text-neutral-500">PDF files only (Max 10MB)</span>
                   </div>
@@ -190,41 +259,69 @@ export default function AdminPage() {
               )}
 
               <div className="text-sm text-neutral-600 bg-neutral-50 p-3 rounded-lg">
-                <p className="font-medium mb-1">Expected PDF format:</p>
-                <ul className="list-disc list-inside space-y-1 text-xs">
-                  <li>Coffee type (Arabica, Robusta, etc.)</li>
-                  <li>Price range (Min - Max)</li>
-                  <li>Date of extraction</li>
-                  <li>Region (Karnataka, etc.)</li>
-                </ul>
+                <p className="font-medium mb-1">📋 Daily workflow:</p>
+                <ol className="list-decimal list-inside space-y-1 text-xs">
+                  <li>Upload today's PDF</li>
+                  <li>Review extracted rates</li>
+                  <li>Click "Save All Rates"</li>
+                  <li>Rates automatically appear on Daily Rates page</li>
+                </ol>
               </div>
             </CardContent>
           </Card>
 
-          {/* Quick Links */}
+          {/* Current Rates & Quick Links */}
           <Card className="border-neutral-200">
             <CardHeader>
-              <CardTitle>Quick Actions</CardTitle>
-              <CardDescription>Navigate to other sections</CardDescription>
+              <CardTitle className="flex items-center justify-between">
+                <span>Current Active Rates</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={loadCurrentRates}
+                  className="h-8 w-8 p-0"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+              </CardTitle>
+              <CardDescription>
+                {currentRates.length > 0 
+                  ? `Showing ${currentRates.length} rate(s) currently displayed`
+                  : "No rates uploaded yet"}
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <Link href="/daily-rates">
-                <Button variant="outline" className="w-full justify-start bg-transparent">
-                  <Download className="h-4 w-4 mr-2" />
-                  View Daily Rates
-                </Button>
-              </Link>
-              <Link href="/">
-                <Button variant="outline" className="w-full justify-start bg-transparent">
-                  <Download className="h-4 w-4 mr-2" />
-                  Back to Home
-                </Button>
-              </Link>
-              <div className="border-t pt-3 mt-3">
-                <p className="text-xs text-neutral-600 mb-2">Admin Info:</p>
-                <p className="text-xs bg-neutral-50 p-2 rounded">
-                  Upload PDFs with coffee rate information. The system will extract and parse the data automatically.
-                </p>
+              {currentRates.length > 0 ? (
+                <div className="space-y-2 max-h-48 overflow-y-auto">
+                  {currentRates.map((rate, idx) => (
+                    <div key={idx} className="text-xs bg-neutral-50 p-2 rounded border border-neutral-200">
+                      <div className="font-medium text-neutral-900">{rate.coffeeType}</div>
+                      <div className="text-neutral-600">
+                        ₹{rate.minPrice.toLocaleString()} - ₹{rate.maxPrice.toLocaleString()} ({rate.unit})
+                      </div>
+                      <div className="text-neutral-500">Date: {rate.date}</div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-6 text-neutral-500 text-sm">
+                  No active rates. Upload a PDF to get started.
+                </div>
+              )}
+
+              <div className="border-t pt-3 mt-3 space-y-2">
+                <Link href="/daily-rates">
+                  <Button variant="outline" className="w-full justify-start bg-transparent">
+                    <Download className="h-4 w-4 mr-2" />
+                    View Daily Rates Page
+                  </Button>
+                </Link>
+                <Link href="/">
+                  <Button variant="outline" className="w-full justify-start bg-transparent">
+                    <Download className="h-4 w-4 mr-2" />
+                    Back to Home
+                  </Button>
+                </Link>
               </div>
             </CardContent>
           </Card>
@@ -235,10 +332,10 @@ export default function AdminPage() {
           <Card className="mt-6 border-neutral-200">
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
-                <span>Extracted Rates Preview</span>
+                <span>📊 Extracted Rates Preview</span>
                 <span className="text-sm font-normal text-neutral-600">{extractedRates.length} rate(s) found</span>
               </CardTitle>
-              <CardDescription>Review and save the extracted data</CardDescription>
+              <CardDescription>Review the extracted data before saving</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="overflow-x-auto">
@@ -257,8 +354,8 @@ export default function AdminPage() {
                     {extractedRates.map((rate, idx) => (
                       <tr key={idx} className="border-b border-neutral-100">
                         <td className="py-3 px-2 font-medium">{rate.coffeeType}</td>
-                        <td className="py-3 px-2">₹{rate.minPrice}</td>
-                        <td className="py-3 px-2">₹{rate.maxPrice}</td>
+                        <td className="py-3 px-2">₹{rate.minPrice.toLocaleString()}</td>
+                        <td className="py-3 px-2">₹{rate.maxPrice.toLocaleString()}</td>
                         <td className="py-3 px-2 text-neutral-600">{rate.unit}</td>
                         <td className="py-3 px-2 text-neutral-600">{rate.region}</td>
                         <td className="py-3 px-2 text-neutral-600">{rate.date}</td>
@@ -276,10 +373,13 @@ export default function AdminPage() {
                 {isProcessing ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Saving...
+                    Saving Today's Rates...
                   </>
                 ) : (
-                  "Save All Rates"
+                  <>
+                    <CheckCircle2 className="h-4 w-4 mr-2" />
+                    Save All Rates (This will update the Daily Rates page)
+                  </>
                 )}
               </Button>
             </CardContent>

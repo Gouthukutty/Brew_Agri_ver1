@@ -39,7 +39,12 @@ export async function POST(request: NextRequest) {
         // parse stdout as JSON
         try {
           const extracted = JSON.parse(child.stdout)
-          if (extracted && extracted.rates && Array.isArray(extracted.rates) && extracted.rates.length > 0) {
+
+          // Check if Python script returned an error
+          if (extracted.error) {
+            console.warn("Python extractor returned error:", extracted.error, extracted.message)
+            // fall through to AI extraction
+          } else if (extracted && extracted.rates && Array.isArray(extracted.rates) && extracted.rates.length > 0) {
             const { date, region, rates } = extracted
             const savedRates = rates.map((rate: any) => ({
               coffeeType: rate.coffeeType,
@@ -62,6 +67,9 @@ export async function POST(request: NextRequest) {
                 'Set-Cookie': `coffeeRates=${encodeURIComponent(JSON.stringify(savedRates))}; Path=/; Max-Age=86400`
               }
             })
+          } else {
+            console.warn("Python extractor returned no rates:", extracted)
+            // fall through to AI extraction
           }
         } catch (err) {
           console.error("Failed to parse python extractor output:", err, child.stdout)
@@ -69,6 +77,10 @@ export async function POST(request: NextRequest) {
         }
       } else {
         console.warn("Python extractor failed", child.status, child.stderr)
+        // Include stderr in debug info for troubleshooting
+        if (pythonDebug && process.env.NODE_ENV !== "production") {
+          pythonDebug.stderr = child.stderr
+        }
       }
     } catch (err) {
       console.warn("Could not run python extractor, falling back to AI extraction:", err)

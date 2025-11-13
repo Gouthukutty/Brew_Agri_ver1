@@ -2,7 +2,6 @@
 
 import { PageShell } from "@/components/page-shell"
 import SectionHeader from "@/components/section-header"
-import { RateCard } from "@/components/rate-card"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { useState, useEffect } from "react"
@@ -58,16 +57,10 @@ export default function DailyRatesPage() {
 
     loadRates()
 
-    // Refresh rates every 5 minutes in case they're updated
+    // Refresh rates every 5 minutes in case they\'re updated
     const interval = setInterval(loadRates, 5 * 60 * 1000)
     return () => clearInterval(interval)
   }, [])
-
-  const commodities = [
-    { name: "Coffee", rate: 223.0, changePct: 1.45 },
-    { name: "Arecanut", rate: 354.25, changePct: -0.65 },
-    { name: "Pepper", rate: 612.4, changePct: 0.22 },
-  ]
 
   const coffeeVarieties: CoffeeVariety[] =
     savedRates.length > 0
@@ -91,26 +84,8 @@ export default function DailyRatesPage() {
 
   return (
     <PageShell>
-      <section className="container mx-auto px-4 py-10 md:py-14">
-        <div className="flex items-center justify-between">
-          <SectionHeader title="Today's Commodity Rates" subtitle="Updated throughout the day" />
-          <Badge className="hidden md:inline-flex bg-[#FFD54F] text-neutral-900 hover:bg-[#f3c941]">Live</Badge>
-        </div>
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {commodities.map((c) => (
-            <RateCard
-              key={c.name}
-              name={c.name}
-              rate={c.rate}
-              changePct={c.changePct}
-              onClick={() => {
-                if (c.name === "Coffee") setOpen(true)
-              }}
-            />
-          ))}
-        </div>
-
-        <section className="mt-16 pt-16 border-t">
+      <section className="container mx-auto px-4 py-10">
+        <section className="pt-16">
           <div className="mb-12">
             <SectionHeader title="Karnataka Coffee Prices" subtitle="Raw Coffee Price Analysis" />
 

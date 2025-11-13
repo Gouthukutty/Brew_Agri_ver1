@@ -64,11 +64,11 @@ var mockAnalysisResponse = {
 };
 function POST(req) {
     return __awaiter(this, void 0, void 0, function () {
-        var data, image, plantType, error_1;
+        var data, image, plantType, form, mlResp, json, e_1, error_1;
         return __generator(this, function (_a) {
             switch (_a.label) {
                 case 0:
-                    _a.trys.push([0, 2, , 3]);
+                    _a.trys.push([0, 8, , 9]);
                     return [4 /*yield*/, req.formData()];
                 case 1:
                     data = _a.sent();
@@ -77,13 +77,36 @@ function POST(req) {
                     if (!image) {
                         return [2 /*return*/, server_1.NextResponse.json({ error: "No image file provided" }, { status: 400 })];
                     }
-                    // Return the mock response instead of actual analysis
-                    return [2 /*return*/, server_1.NextResponse.json(mockAnalysisResponse)];
+                    _a.label = 2;
                 case 2:
+                    _a.trys.push([2, 6, , 7]);
+                    form = new FormData();
+                    form.append('image', image);
+                    return [4 /*yield*/, fetch('http://localhost:5000/predict', {
+                            method: 'POST',
+                            body: form
+                        })];
+                case 3:
+                    mlResp = _a.sent();
+                    if (!mlResp.ok) return [3 /*break*/, 5];
+                    return [4 /*yield*/, mlResp.json()];
+                case 4:
+                    json = _a.sent();
+                    return [2 /*return*/, server_1.NextResponse.json(json)];
+                case 5: return [3 /*break*/, 7];
+                case 6:
+                    e_1 = _a.sent();
+                    // local ML server not available, fall back to mock response
+                    console.warn('Local ML server not reachable, using mock response', e_1);
+                    return [3 /*break*/, 7];
+                case 7: 
+                // Fallback: return the mock response
+                return [2 /*return*/, server_1.NextResponse.json(mockAnalysisResponse)];
+                case 8:
                     error_1 = _a.sent();
                     console.error("Error processing request:", error_1);
                     return [2 /*return*/, server_1.NextResponse.json({ error: error_1.message || "Internal server error" }, { status: 500 })];
-                case 3: return [2 /*return*/];
+                case 9: return [2 /*return*/];
             }
         });
     });

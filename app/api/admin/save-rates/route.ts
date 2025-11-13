@@ -34,6 +34,14 @@ export async function POST(request: NextRequest) {
       path: "/",
     })
 
+    // Set update time cookie for admin page
+    const updateTime = new Date().toISOString()
+    response.cookies.set("coffeeRatesUpdated", updateTime, {
+      httpOnly: false,
+      maxAge: 60 * 60 * 24 * 7, // 7 days
+      path: "/",
+    })
+
     return response
   } catch (error) {
     console.error("[v0] Save rates error:", error)
